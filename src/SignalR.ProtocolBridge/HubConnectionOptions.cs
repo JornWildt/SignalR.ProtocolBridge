@@ -1,0 +1,67 @@
+using System;
+using System.Collections.Generic;
+using System.Net;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace SignalR.ProtocolBridge
+{
+    public enum ConnectionState { Disconnected, Connecting, Connected, Reconnecting }
+    public enum BridgeLogLevel { Information, Warning, Error }
+
+    public interface IBridgeLogger
+    {
+        void Log(BridgeLogLevel level, string message, Exception exception);
+    }
+
+    public sealed class HubException : Exception
+    {
+        public HubException(string message) : base(message) { }
+    }
+
+    public sealed class HubConnectionOptions
+    {
+        public Uri BaseAddress { get; set; }
+        public bool SkipNegotiation { get; set; }
+        public bool AutomaticReconnect { get; set; } = true;
+        public TimeSpan[] ReconnectDelays { get; set; } = new[]
+            { TimeSpan.Zero, TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(30) };
+        public TimeSpan ConnectTimeout { get; set; } = TimeSpan.FromSeconds(30);
+        public TimeSpan HandshakeTimeout { get; set; } = TimeSpan.FromSeconds(15);
+        public TimeSpan KeepAliveInterval { get; set; } = TimeSpan.FromSeconds(15);
+        public TimeSpan ServerTimeout { get; set; } = TimeSpan.FromSeconds(30);
+        public TimeSpan InvocationTimeout { get; set; } = TimeSpan.FromSeconds(30);
+        public TimeSpan CloseTimeout { get; set; } = TimeSpan.FromSeconds(5);
+        public int MaximumMessageSize { get; set; } = 1024 * 1024;
+        public int QueueCapacity { get; set; } = 1024;
+        public string AccessToken { get; set; }
+        public Func<CancellationToken, Task<string>> AccessTokenProvider { get; set; }
+        public IDictionary<string, string> Headers { get; private set; } =
+            new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        public CookieContainer Cookies { get; set; } = new CookieContainer();
+        public ICredentials Credentials { get; set; }
+        public IWebProxy Proxy { get; set; }
+        public IBridgeLogger Logger { get; set; }
+        public Func<string, string> PropertyName { get; set; } = name => name;
+        public int RecursionLimit { get; set; } = 64;
+
+        internal bool CanRetry(int attempt) => AutomaticReconnect && attempt < ReconnectDelays.Length;
+
+        internal HubConnectionOptions Snapshot()
+        {
+            var copy = (HubConnectionOptions)MemberwiseClone();
+            copy.Headers = new Dictionary<string, string>(Headers, StringComparer.OrdinalIgnoreCase);
+            copy.ReconnectDelays = (TimeSpan[])ReconnectDelays.Clone();
+            foreach (var t in new[] { ConnectTimeout, HandshakeTimeout, KeepAliveInterval,
+                ServerTimeout, InvocationTimeout, CloseTimeout })
+                if (t.TotalMilliseconds < 1 || t.TotalMilliseconds > int.MaxValue)
+                    throw new ArgumentOutOfRangeException(nameof(t));
+            foreach (var t in copy.ReconnectDelays)
+                if (t < TimeSpan.Zero || t.TotalMilliseconds > int.MaxValue)
+                    throw new ArgumentOutOfRangeException(nameof(ReconnectDelays));
+            if (MaximumMessageSize < 1 || QueueCapacity < 1 || RecursionLimit < 1)
+                throw new ArgumentOutOfRangeException("Limits must be positive");
+            return copy;
+        }
+    }
+}

@@ -21,8 +21,19 @@ and preserve unrelated work.
 ## Verification
 
 Work incrementally and run relevant tests after each change. Record the
-commands, results and any checks that could not run. Add reproducible build
-and test commands here when the solution exists.
+commands, results and any checks that could not run. From Windows PowerShell
+at the repository root, use the .NET 10 SDK and the net48 targeting pack.
+
+```powershell
+dotnet build SignalR.ProtocolBridge.sln -c Release -m:1 -p:UseSharedCompilation=false
+.\tests\SignalR.ProtocolBridge.Tests\bin\Release\net48\SignalR.ProtocolBridge.Tests.exe
+.\test.ps1 -Cycles 1000 -Seconds 60
+dotnet pack src/SignalR.ProtocolBridge -c Release --no-build -o artifacts
+.\audit.ps1
+```
+
+The test script runs the unit executable and launches both loopback servers.
+See README.md for runtime and audit prerequisites.
 
 Before claiming production readiness, complete sections 15 and 16 of
 INSTRUCTIONS.md, including Windows net48 interoperability with both ASP.NET
