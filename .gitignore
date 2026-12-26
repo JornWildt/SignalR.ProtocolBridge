@@ -1,0 +1,34 @@
+# Visual Studio and local IDE state
+.vs/
+.idea/
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+
+# Builds, restored packages and distribution artifacts
+[Bb]in/
+[Oo]bj/
+/artifacts/
+/packages/
+*.nupkg
+*.snupkg
+*.binlog
+
+# Test output
+TestResults/
+*.trx
+*.coverage
+*.coveragexml
+
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+*.pfx
+*.p12
+appsettings.Local.json
+
+# OS metadata
+Thumbs.db
+.DS_Store
