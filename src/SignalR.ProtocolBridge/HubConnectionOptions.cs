@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 namespace SignalR.ProtocolBridge
 {
     public enum ConnectionState { Disconnected, Connecting, Connected, Reconnecting }
+    public enum TransportType { Auto, WebSockets, ServerSentEvents, LongPolling }
     public enum BridgeLogLevel { Information, Warning, Error }
 
     public interface IBridgeLogger
@@ -23,6 +24,8 @@ namespace SignalR.ProtocolBridge
     {
         public Uri BaseAddress { get; set; }
         public bool SkipNegotiation { get; set; }
+        public TransportType Transport { get; set; } = TransportType.Auto;
+        public TimeSpan PollTimeout { get; set; } = TimeSpan.FromSeconds(120);
         public bool AutomaticReconnect { get; set; } = true;
         public TimeSpan[] ReconnectDelays { get; set; } = new[]
             { TimeSpan.Zero, TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(30) };
@@ -50,9 +53,13 @@ namespace SignalR.ProtocolBridge
         internal HubConnectionOptions Snapshot()
         {
             var copy = (HubConnectionOptions)MemberwiseClone();
+            if (!Enum.IsDefined(typeof(TransportType), Transport))
+                throw new ArgumentOutOfRangeException(nameof(Transport));
+            if (SkipNegotiation && Transport != TransportType.Auto && Transport != TransportType.WebSockets)
+                throw new ArgumentException("Only WebSockets can skip negotiation.");
             copy.Headers = new Dictionary<string, string>(Headers, StringComparer.OrdinalIgnoreCase);
             copy.ReconnectDelays = (TimeSpan[])ReconnectDelays.Clone();
-            foreach (var t in new[] { ConnectTimeout, HandshakeTimeout, KeepAliveInterval,
+            foreach (var t in new[] { ConnectTimeout, HandshakeTimeout, PollTimeout, KeepAliveInterval,
                 ServerTimeout, InvocationTimeout, CloseTimeout })
                 if (t.TotalMilliseconds < 1 || t.TotalMilliseconds > int.MaxValue)
                     throw new ArgumentOutOfRangeException(nameof(t));

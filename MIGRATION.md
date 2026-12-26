@@ -29,7 +29,7 @@ using Bridge = SignalR.ProtocolBridge;
 | IHubProxy.On | proxy.On with Action or Func returning Task |
 | Invoke with result | await proxy.Invoke<T>(method, args) |
 | Fire and forget | await proxy.SendAsync(method, args) |
-| ConnectionSlow or transport fallback | Error and state events, WebSockets only |
+| Transport fallback | Default Auto selection prefers WebSockets, then SSE, then Long Polling |
 | Stop then immediately start | await StopAsync before restarting |
 
 `StateChanged` supplies old and new states. `Reconnecting` and `Closed` supply
@@ -46,6 +46,18 @@ async Task RestoreAsync(Bridge.HubProxy hub)
     catch (Exception ex) { Console.Error.WriteLine(ex.GetType().Name); }
 }
 ```
+
+## User-specific notifications
+
+For `Clients.User` and `Clients.Users`, check `Context.UserIdentifier` in the
+server hub's `OnConnectedAsync`. By default SignalR reads `ClaimTypes.NameIdentifier`.
+Setting only `ClaimTypes.Name` can leave the routing ID null even when the
+username appears correct. Supply a unique, stable identifier in the authenticated
+principal and match its casing exactly when targeting users. If the server
+uses a custom `IUserIdProvider`, check its output instead. Reconnect after
+changing claims so the hub receives the updated identity.
+
+## Contract checks
 
 Check the server's date, enum, null and DTO conventions against actual
 payloads before rollout. See Microsoft's [SignalR version differences](https://learn.microsoft.com/en-us/aspnet/core/signalr/version-differences).

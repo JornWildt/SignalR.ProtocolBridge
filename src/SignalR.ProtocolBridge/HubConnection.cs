@@ -29,6 +29,7 @@ namespace SignalR.ProtocolBridge
         public event Action<Exception> Error;
         public ConnectionState State { get { lock (gate) return state; } }
         public string ConnectionId { get { lock (gate) return active?.Wire.Id; } }
+        public TransportType? ActiveTransport { get { lock (gate) return active?.Wire.Kind; } }
 
         public HubConnection(string url, HubConnectionOptions options = null)
         {
@@ -39,6 +40,7 @@ namespace SignalR.ProtocolBridge
             var handler = new HttpClientHandler
             {
                 AllowAutoRedirect = false,
+                MaxConnectionsPerServer = 8,
                 CookieContainer = options.Cookies,
                 Credentials = options.Credentials
             };

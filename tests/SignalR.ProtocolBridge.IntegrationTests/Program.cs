@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.Linq;
 using System.Net;
+using TransportType = SignalR.ProtocolBridge.TransportType;
 using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
@@ -41,11 +42,38 @@ class Program
     {
         try
         {
-            await Run(new Uri(args[0]), int.Parse(args[1]), int.Parse(args[2]));
+            var root = new Uri(args[0]);
+            var seconds = int.Parse(args[2]);
+            await Task.WhenAll(Run(root, int.Parse(args[1]), seconds),
+                CheckIdle(root, TransportType.Auto, seconds),
+                CheckIdle(root, TransportType.LongPolling, seconds));
             Console.WriteLine("Integration passed.");
             return 0;
         }
         catch (Exception ex) { Console.Error.WriteLine(ex); return 1; }
+    }
+
+    static async Task CheckIdle(Uri root, TransportType transport, int seconds)
+    {
+        if (seconds < 16) return;
+        var key = Guid.NewGuid().ToString("N");
+        using (var c = new HubConnection("idle?test=" + key,
+            new HubConnectionOptions { BaseAddress = root, Transport = transport }))
+        {
+            int retries = 0;
+            c.Reconnecting += ex => Interlocked.Increment(ref retries);
+            var hub = c.CreateHubProxy("Idle");
+            await c.Start();
+            var id = c.ConnectionId;
+            int before = await hub.Invoke<int>("PostCount", key);
+            await Task.Delay(TimeSpan.FromSeconds(seconds));
+            int posts = await hub.Invoke<int>("PostCount", key) - before - 1;
+            Check(posts >= 1, "Missing keepalive POST");
+            Check(id == c.ConnectionId && id == await hub.Invoke<string>("CurrentId") && retries == 0,
+                "Unexpected HTTP reconnect");
+            Console.WriteLine($"{c.ActiveTransport}: {posts} idle POSTs, same server connection ID, zero retries.");
+            await c.StopAsync();
+        }
     }
 
     static async Task Run(Uri root, int cycles, int seconds)
@@ -63,6 +91,7 @@ class Program
             await Task.WhenAll(connection.Start(), connection.StartAsync());
             string original = connection.ConnectionId;
             Check(original != null, "negotiated id");
+            Check(connection.ActiveTransport == TransportType.WebSockets, "WebSockets preferred");
             Check(await proxy.Invoke<string>("Nothing") == null, "null");
             Check((await proxy.Invoke<string>("Large")).Length == 50000, "large");
             var dto = new Payload { Name = "å🌍", Values = new[] { 4 }, When = DateTime.UtcNow.Date };
@@ -110,6 +139,7 @@ class Program
             Check(connection.State == ConnectionState.Disconnected, "stop");
         }
 
+        await HttpTransports(root);
         using (var denied = new HubConnection("secure?q=1", options))
             await Expect<System.IO.IOException>(denied.Start());
         options.Headers["X-Test"] = "yes";
@@ -149,6 +179,97 @@ class Program
                 }
             }
         }
+    }
+
+    static async Task HttpTransports(Uri root)
+    {
+        using (var named = new HubConnection(new Uri(root, "workspace").AbsoluteUri))
+        {
+            await named.Start();
+            Check(await named.CreateHubProxy("WorkspaceHub").Invoke<string>("RoutingId") == null,
+                "Name alone should not supply a SignalR user ID");
+            await named.StopAsync();
+        }
+        foreach (var kind in new[] { TransportType.ServerSentEvents, TransportType.LongPolling })
+        {
+            using (var workspace = new HubConnection("workspace?identified=1",
+                new HubConnectionOptions { BaseAddress = root, Transport = kind }))
+            {
+                var hub = workspace.CreateHubProxy("WorkspaceHub");
+                var received = Signal<Guid>();
+                using (hub.On<Guid>("TasksChanged", id => { received.TrySetResult(id); }))
+                {
+                    await workspace.Start();
+                    Check(await hub.Invoke<string>("RoutingId") == "JW", "SignalR user ID");
+                    var id = Guid.NewGuid();
+                    await hub.Invoke("Publish", id);
+                    Check(await Within(received.Task) == id, "User-targeted TasksChanged");
+                    Console.WriteLine(kind + " user-targeted TasksChanged passed.");
+                    await workspace.StopAsync();
+                }
+            }
+            using (var c = new HubConnection("iis?interrupt=1", new HubConnectionOptions
+                { BaseAddress = root, Transport = kind }))
+            {
+                var restored = Signal<string>();
+                c.Reconnected += id => restored.TrySetResult(id);
+                var proxy = c.CreateHubProxy("WorkspaceHub");
+                var changed = Signal<bool>();
+                var workspace = Guid.NewGuid();
+                var task = Guid.NewGuid();
+                using (proxy.On<Guid, Guid>("TaskRunsChanged", (w, t) =>
+                    { changed.TrySetResult(w == workspace && t == task); }))
+                {
+                    await c.Start();
+                    var original = c.ConnectionId;
+                    Check(await Within(restored.Task) != original, "HTTP reconnect");
+                    await proxy.Invoke("Changed", workspace, task);
+                    Check(await Within(changed.Task), "Guid callback");
+                    await c.StopAsync();
+                    Console.WriteLine(kind + " reconnect and Guid callback passed.");
+                }
+            }
+        }
+        foreach (var path in new[] { "iis", "blocked", "buffered", "secure/iis?q=1", "secure/iis?q=1&poll=1" })
+        {
+            bool polling = path == "blocked" || path == "buffered" || path.Contains("poll=");
+            var settings = new HubConnectionOptions { BaseAddress = root, HandshakeTimeout = TimeSpan.FromSeconds(4) };
+            if (path == "buffered") settings.HandshakeTimeout = TimeSpan.FromSeconds(1);
+            if (path.StartsWith("secure"))
+            {
+                settings.Transport = polling ? TransportType.LongPolling : TransportType.ServerSentEvents;
+                settings.AccessToken = "fixture";
+                settings.Headers["X-Test"] = "yes";
+                settings.Cookies.Add(root, new Cookie("test", "ok"));
+            }
+            using (var c = new HubConnection(path, settings))
+            {
+                Console.WriteLine("Testing " + path);
+                var proxy = c.CreateHubProxy("Test");
+                var got = Signal<string>();
+                using (proxy.On<string>("Message", x => { got.TrySetResult(x); }))
+                {
+                    await Within(StartAndCheck(c));
+                    Check(c.ActiveTransport == (polling ? TransportType.LongPolling : TransportType.ServerSentEvents), path);
+                    await Task.Delay(750);
+                    await proxy.SendAsync("Notify", "ø🌍");
+                    Check(await Within(got.Task) == "ø🌍", path);
+                    Check((await Within(proxy.Invoke<string>("Large"))).Length == 50000, "HTTP large");
+                    await Task.WhenAll(Enumerable.Range(0, 10).Select(async i =>
+                        Check(await Within(proxy.Invoke<int>("Delay", 15 - i, i)) == i, "HTTP concurrent")));
+                    await c.StopAsync();
+                    await c.Start();
+                    Check(await Within(proxy.Invoke<string>("Echo", "again")) == "again", path);
+                    await c.StopAsync();
+                }
+            }
+        }
+    }
+
+    static async Task<bool> StartAndCheck(HubConnection connection)
+    {
+        await connection.Start();
+        return true;
     }
 
     static async Task Fixtures(Uri root)

@@ -37,6 +37,13 @@ class Program
         Check(json.ConvertValue(null, typeof(string)) == null);
         Check(json.Parse("{\"nested\":{\"value\":1}}").Count == 1);
         var frame = new MessageFramer(64);
+        var sse = new EventStream(64);
+        var encoded = Encoding.UTF8.GetBytes("\ufeff: comment\r\ndata: ø🌍\r\ndata:second\r\n\r\ndata:x\n\n");
+        var decoded = encoded.SelectMany(b => sse.Feed(new[] { b }, 1)).Select(b => Encoding.UTF8.GetString(b));
+        Check(decoded.SequenceEqual(new[] { "ø🌍\nsecond", "x" }));
+        Reject<InvalidDataException>(() => new EventStream(2).Feed(encoded, encoded.Length).ToList());
+        Reject<ArgumentException>(() => new HubConnectionOptions
+            { Transport = TransportType.LongPolling, SkipNegotiation = true }.Snapshot());
         var bytes = Encoding.UTF8.GetBytes("{}\u001e🌍å\u001e");
         Check(bytes.SelectMany(b => frame.Feed(new[] { b }, 1)).SequenceEqual(new[] { "{}", "🌍å" }));
         Check(frame.Feed(bytes, bytes.Length).Count() == 2);

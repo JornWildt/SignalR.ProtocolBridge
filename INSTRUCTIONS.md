@@ -2,12 +2,12 @@ Project: SignalR.ProtocolBridge
 Objective
 Build a lightweight, production-quality C# class library that allows legacy .NET Framework 4.8 applications to communicate with modern ASP.NET Core SignalR hubs without referencing the official ASP.NET Core SignalR client or introducing its extensive dependency tree.
 
-The library must implement the ASP.NET Core SignalR JSON hub protocol directly over WebSockets and expose an API resembling the classic Microsoft.AspNet.SignalR.Client library to minimize migration effort.
+The library must implement the ASP.NET Core SignalR JSON hub protocol over WebSockets, Server-Sent Events and Long Polling and expose an API resembling the classic Microsoft.AspNet.SignalR.Client library to minimize migration effort.
 1. Strict technical constraints
 - Target .NET Framework 4.8 (net48).
 - Maintain compatibility with C# 7.3.
-- Use System.Net.WebSockets.ClientWebSocket for transport.
-- Use System.Net.Http.HttpClient for negotiation.
+- Use System.Net.WebSockets.ClientWebSocket for WebSockets.
+- Use System.Net.Http.HttpClient for negotiation, Server-Sent Events and Long Polling.
 - Use standard .NET Framework classes for threading, synchronization, collections and asynchronous operations.
 - Use Newtonsoft.Json if the consuming application already references it. Inspect the existing version and do not upgrade it without approval.
 - If Newtonsoft.Json is unavailable, investigate a framework-native JSON serialization implementation.
@@ -108,11 +108,11 @@ Parse the response:
 }
 
 
-Connect to the WebSocket endpoint using the URL-encoded connectionToken as the id query parameter.
+Connect to the selected transport using the URL-encoded connectionToken as the id query parameter.
 
 Support negotiation version 0 responses using connectionId where applicable.
 
-Verify that the server supports WebSockets with text transfer format. Preserve existing query parameters and correctly handle relative hub paths.
+Select advertised text transports in order of preference WebSockets, Server-Sent Events, Long Polling. Allow explicitly selecting one transport. Renegotiate before fallback. Preserve existing query parameters and correctly handle relative hub paths.
 
 Mode B — Direct WebSocket connection
 
@@ -128,7 +128,7 @@ Do not fabricate a connection ID when negotiation is skipped.
 
 Default to standard negotiation.
 4. SignalR handshake
-Immediately after establishing the WebSocket connection, send:
+Immediately after establishing the transport, send:
 {"protocol":"json","version":1}
 
 
@@ -225,8 +225,8 @@ Use the ArraySegment<byte> overloads of the WebSocket APIs available in .NET Fra
 The library must be safe to use in WinForms, WPF, Windows services and classic ASP.NET applications.
 
 Requirements:
-- Exactly one WebSocket receive loop per active connection.
-- Serialize all outgoing WebSocket messages using SemaphoreSlim or an equivalent framework-native mechanism.
+- Exactly one receive loop per active connection.
+- Serialize outgoing messages using SemaphoreSlim or an equivalent framework-native mechanism.
 - Use ConfigureAwait(false) for internal asynchronous operations.
 - Do not block on asynchronous operations using .Result or .Wait().
 - Use TaskCreationOptions.RunContinuationsAsynchronously where appropriate.
@@ -257,12 +257,12 @@ Stop / terminal failure ─► Disconnected
 Include:
 - Idempotent shutdown.
 - Cancellation of background tasks.
-- Clean disposal of WebSockets.
+- Clean disposal of WebSockets, HTTP responses and streams.
 - Connection and handshake timeouts.
 - Failure of outstanding invocations upon disconnect.
 - Protection against simultaneous start, stop and reconnect operations.
 - Prevention of obsolete receive loops affecting newer connections.
-Each reconnection attempt must create a new WebSocket instance.
+Each reconnection attempt must create a fresh transport instance.
 9. Keep-alive and timeout handling
 Implement SignalR application-level ping messages:
 {"type":6}
@@ -324,7 +324,7 @@ var connection = new HubConnection(
     options);
 
 
-Authentication configuration must be applied consistently to negotiation and the WebSocket connection.
+Authentication configuration must be applied consistently to negotiation and all transport requests.
 
 Never disable TLS certificate validation.
 
@@ -442,8 +442,6 @@ If available, inspect the existing application before implementation to identify
 17. Explicitly out of scope for version 1
 Do not implement:
 - MessagePack.
-- Server-Sent Events.
-- Long Polling.
 - Streaming hub invocations.
 - Stateful reconnection and replay buffers.
 - Azure SignalR Service-specific negotiation and redirects.

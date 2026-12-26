@@ -1,4 +1,4 @@
-# Dependency audit for 0.1.0
+# Dependency audit for 0.2.0
 
 The Windows PowerShell audit examined the release NuGet package, extracted
 its library, inspected assembly references and compared before and after
@@ -20,7 +20,7 @@ libraries appeared in the assembly references, package or clean restore graph.
 
 | Consumer | Result |
 | --- | --- |
-| Empty net48 application | Only SignalR.ProtocolBridge 0.1.0 added. Instantiated and disposed a connection. |
+| Empty net48 application | Only SignalR.ProtocolBridge 0.2.0 added. Instantiated and disposed a connection. |
 | Classic client 2.4.3 application | Both connection types instantiated in one process. Classic client and Newtonsoft.Json 6.0.4 remained unchanged. |
 
 For both fixtures the installed DLL matched the package by SHA-256. The audit
@@ -36,5 +36,5 @@ The test servers use ASP.NET Core shared runtimes outside the distribution.
 
 ## Build identifiers
 
-- DLL SHA-256 `3DC44D0B2C0B2ED9568A5ECECF55F527CE6588A2CF8B4AE9A7158DCA46E97127`
-- Package SHA-256 `1C9969B48FF78FD5419A726B59C771C3258FCCF7AD832E1DF22895BB2DF51965`
+- DLL SHA-256 `8E2E30AB6B66E9B119B4E8810DCFC1EC28C7DF8A5ABE3225E21EA207FB56326E`
+- Package SHA-256 `9A6B216B084E2C94E8DD70BC123F3AE2064374472094A9AEDBB981395F7E7235`

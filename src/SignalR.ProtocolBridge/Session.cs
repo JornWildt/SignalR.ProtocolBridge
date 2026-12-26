@@ -100,7 +100,7 @@ namespace SignalR.ProtocolBridge
             {
                 while (true)
                 {
-                    idle.CancelAfter(options.ServerTimeout);
+                    if (Wire.Kind != TransportType.LongPolling) idle.CancelAfter(options.ServerTimeout);
                     string record;
                     try { record = await Wire.Read(idle.Token).ConfigureAwait(false); }
                     catch (Exception) when (idle.IsCancellationRequested && !token.IsCancellationRequested)

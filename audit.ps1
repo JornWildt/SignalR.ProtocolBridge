@@ -5,7 +5,8 @@ try {
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $work = Join-Path (Resolve-Path artifacts) ([guid]::NewGuid().ToString())
     New-Item -ItemType Directory -Path $work | Out-Null
-    $file = Resolve-Path artifacts/SignalR.ProtocolBridge.0.1.0.nupkg
+    $version = ([xml](Get-Content src/SignalR.ProtocolBridge/SignalR.ProtocolBridge.csproj -Raw)).Project.PropertyGroup.Version
+    $file = Resolve-Path "artifacts/SignalR.ProtocolBridge.$version.nupkg"
     $zip = [IO.Compression.ZipFile]::OpenRead($file)
     try {
         $zip.Entries.FullName
@@ -37,7 +38,7 @@ try {
             $reference = ''
             $body = ''
             if ($bridge) {
-                $reference = '<PackageReference Include="SignalR.ProtocolBridge" Version="0.1.0" />'
+                $reference = '<PackageReference Include="SignalR.ProtocolBridge" Version="{0}" />' -f $version
                 $body = 'using (var c = new SignalR.ProtocolBridge.HubConnection("http://localhost/hub")) { System.Console.WriteLine(c.State); }'
             }
             "<Project Sdk='Microsoft.NET.Sdk'><PropertyGroup><TargetFramework>net48</TargetFramework><OutputType>Exe</OutputType></PropertyGroup><ItemGroup>$extra$reference</ItemGroup></Project>" |

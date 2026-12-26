@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.0
+
+Automatic transport selection now supports IIS sites without WebSockets.
+Added Server-Sent Events, Long Polling, explicit transport selection and
+the ActiveTransport property. No new runtime packages.
+
 ## 0.1.0
 
 Initial evaluation build for net48 with JSON hub calls, WebSocket transport,

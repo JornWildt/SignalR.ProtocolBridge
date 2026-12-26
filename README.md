@@ -1,15 +1,15 @@
 # SignalR.ProtocolBridge
 
 Connect a .NET Framework 4.8 application to an ASP.NET Core SignalR hub over
-WebSockets. The library uses the JSON hub protocol and framework assemblies
-only. Version 0.1.0 is an evaluation build. Validate it in the target application
+WebSockets, Server-Sent Events (SSE) or Long Polling. The library uses the JSON hub protocol
+and framework assemblies only. Version 0.2.0 is an evaluation build. Validate it in the target application
 before deployment.
 
 ## Install
 
 Build the package as described below. Add the absolute path of the resulting
 `artifacts` directory as a local NuGet source in Visual Studio, then install
-`SignalR.ProtocolBridge` version `0.1.0` into a net48 project. For a direct
+`SignalR.ProtocolBridge` version `0.2.0` into a net48 project. For a direct
 assembly reference, use `src/SignalR.ProtocolBridge/bin/Release/net48/SignalR.ProtocolBridge.dll`.
 The server and test projects are separate from the package.
 
@@ -68,17 +68,53 @@ var connection = new HubConnection("notificationHub?tenant=example", options);
 ```
 
 Provide your own `GetAccessTokenAsync`. The client shares `Cookies` between
-negotiation and upgrade. `Credentials` and `Proxy` use the framework transport
+negotiation and transport requests. `Credentials` and `Proxy` use the framework transport
 APIs. HTTP negotiation redirects and service redirect responses are rejected.
 Keep secrets out of URLs. The optional `IBridgeLogger` receives fixed messages,
 state transitions and exception class names. Application-facing exceptions
 can contain server text. Avoid logging them indiscriminately.
+
+## Transport selection
+
+The default `TransportType.Auto` prefers advertised text transports in order
+of WebSockets, SSE, then Long Polling. With WebSockets disabled on IIS, keep
+the existing hub URL and leave negotiation enabled. Check `connection.ActiveTransport`
+after awaiting Start to see which transport connected.
+
+On transport establishment failure, Auto requests a new token before trying
+the next advertised option. Connection and handshake deadlines apply per attempt.
+After establishment, reconnect starts selection again. If a proxy buffers SSE,
+you can select Long Polling explicitly to avoid waiting for a handshake timeout.
+
+```csharp
+var connection = new HubConnection(serviceUrl, new HubConnectionOptions
+{
+    Transport = SignalR.ProtocolBridge.TransportType.LongPolling
+});
+```
+
+Explicit selection requires that the server advertises that transport with Text.
+SSE uses a streaming GET and HTTP POST. Long Polling uses consecutive GETs,
+HTTP POST and a best-effort DELETE on shutdown. Set `PollTimeout` above the
+server's poll duration. Each poll has its own timeout in place of ServerTimeout.
+The SSE event size limit is MaximumMessageSize plus one record separator.
+
+### Why authentication runs every 15 seconds
+
+The client sends a SignalR ping every KeepAliveInterval (15 seconds by
+default). SSE and Long Polling send it as a new HTTP POST to the hub.
+Authentication middleware can run for each request, including polls and
+pings. To confirm a reconnect, check the client's Reconnecting and
+Reconnected events or compare the server's Context.ConnectionId across
+calls. A new negotiation also generates a POST to the /negotiate route.
+Avoid logging the query string because it contains the connection token.
 
 ## Operation
 
 | Setting | Default |
 | --- | --- |
 | ConnectTimeout / HandshakeTimeout | 30 s / 15 s |
+| PollTimeout | 120 s |
 | KeepAliveInterval / ServerTimeout | 15 s / 30 s |
 | InvocationTimeout / CloseTimeout | 30 s / 5 s |
 | MaximumMessageSize | 1 MiB per incoming record |
@@ -87,7 +123,7 @@ can contain server text. Avoid logging them indiscriminately.
 | AutomaticReconnect / ReconnectDelays | enabled, 0 / 2 / 10 / 30 seconds |
 
 - Standard negotiation uses version 1 and accepts version 0 responses.
-  `SkipNegotiation = true` connects directly and leaves `ConnectionId` null.
+  `SkipNegotiation = true` forces direct WebSockets and leaves `ConnectionId` null.
   Both modes take an HTTP(S) URL. Relative URLs require an absolute `BaseAddress`.
 - `Start()` and `StartAsync()` complete after the handshake. Initial failure
   is returned to the caller. Automatic retries apply after a successful start.
@@ -126,7 +162,8 @@ can contain server text. Avoid logging them indiscriminately.
 | Bearer, cookies, custom headers | Yes |
 | Windows credentials and HTTP proxies | Framework dependent, deployment testing required |
 | Client callbacks requesting results | Error completion returned |
-| MessagePack, SSE, long polling, streaming | Out of scope |
+| Server-Sent Events and Long Polling | Yes |
+| MessagePack and hub streaming | Out of scope |
 | Stateful reconnect, ack, sequence, replay | Out of scope |
 | Azure SignalR service redirects | Out of scope |
 | Classic server protocol, binary replacement, multiplexed hubs | Out of scope |
