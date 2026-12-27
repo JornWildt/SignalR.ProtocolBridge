@@ -1,11 +1,12 @@
 # Run after packaging. Use an isolated package directory to avoid stale local versions.
 $ErrorActionPreference = 'Stop'
-Push-Location $PSScriptRoot
+Push-Location (Split-Path -Parent $PSScriptRoot)
 try {
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $work = Join-Path (Resolve-Path artifacts) ([guid]::NewGuid().ToString())
     New-Item -ItemType Directory -Path $work | Out-Null
-    $version = ([xml](Get-Content src/SignalR.ProtocolBridge/SignalR.ProtocolBridge.csproj -Raw)).Project.PropertyGroup.Version
+    [xml]$project = Get-Content src/SignalR.ProtocolBridge/SignalR.ProtocolBridge.csproj -Raw -Encoding UTF8
+    $version = $project.SelectSingleNode('/Project/PropertyGroup/Version').InnerText.Trim()
     $file = Resolve-Path "artifacts/SignalR.ProtocolBridge.$version.nupkg"
     $zip = [IO.Compression.ZipFile]::OpenRead($file)
     try {

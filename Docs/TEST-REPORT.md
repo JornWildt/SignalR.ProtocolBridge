@@ -14,7 +14,7 @@ shared runtimes installed for the target versions included 8.0.34 and 10.0.16.
   rejection, version 0 and 1 negotiation, redirect rejection, escaped tokens,
   DTOs, enums, dates, callbacks and disposal, retry boundaries, parallel
   pending calls, cancellation, failure, timeout and duplicate completions.
-- `./test.ps1 -Cycles 1000 -Seconds 60` passed against both real hub servers.
+- `./tests/test.ps1 -Cycles 1000 -Seconds 60` passed against both real hub servers.
   The console sample also ran against each. Checks included concurrent Start,
   100 overlapping delayed calls, Unicode DTO and large result, null and void
   completions, errors, group notification, nested RPC, callback isolation,
@@ -34,7 +34,7 @@ shared runtimes installed for the target versions included 8.0.34 and 10.0.16.
   stream loss and a 204 poll response triggered fresh connections that retained
   a two-Guid callback. Unit checks covered byte-fragmented SSE, line endings,
   comment lines, multiple data lines and size limits.
-- Package installation and dependency checks passed. See DEPENDENCIES.md.
+- Package installation and dependency checks passed. See the [dependency audit](DEPENDENCIES.md).
 
 ## Resource observations
 

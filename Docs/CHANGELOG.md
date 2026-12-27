@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.0
+
+Initial release.
+
 ## 0.2.0
 
 Automatic transport selection now supports IIS sites without WebSockets.

@@ -1,3 +1,7 @@
+> These are the initial instructions used to kick off SignalR.ProtocolBridge.
+> They are preserved for historical context. See the [developer guide](DEVELOPMENT.md)
+> for current build and test instructions.
+
 Project: SignalR.ProtocolBridge
 Objective
 Build a lightweight, production-quality C# class library that allows legacy .NET Framework 4.8 applications to communicate with modern ASP.NET Core SignalR hubs without referencing the official ASP.NET Core SignalR client or introducing its extensive dependency tree.

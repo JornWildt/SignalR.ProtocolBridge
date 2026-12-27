@@ -1,7 +1,7 @@
 # SignalR.ProtocolBridge
 
-Read [INSTRUCTIONS.md](INSTRUCTIONS.md) before making changes. It defines the
-project scope, deliverables and acceptance criteria. Check `git status --short`
+Read the [initial project instructions](Docs/INSTRUCTIONS.md) for historical
+context and the [developer guide](Docs/DEVELOPMENT.md) for current workflows. Check `git status --short`
 and preserve unrelated work.
 
 ## Implementation
@@ -27,15 +27,15 @@ at the repository root, use the .NET 10 SDK and the net48 targeting pack.
 ```powershell
 dotnet build SignalR.ProtocolBridge.sln -c Release -m:1 -p:UseSharedCompilation=false
 .\tests\SignalR.ProtocolBridge.Tests\bin\Release\net48\SignalR.ProtocolBridge.Tests.exe
-.\test.ps1 -Cycles 1000 -Seconds 60
+.\tests\test.ps1 -Cycles 1000 -Seconds 60
 dotnet pack src/SignalR.ProtocolBridge -c Release --no-build -o artifacts
-.\audit.ps1
+.\tests\audit.ps1
 ```
 
 The test script runs the unit executable and launches both loopback servers.
-See README.md for runtime and audit prerequisites.
+See [the developer guide](Docs/DEVELOPMENT.md) for runtime and audit prerequisites.
 
 Before claiming production readiness, complete sections 15 and 16 of
-INSTRUCTIONS.md, including Windows net48 interoperability with both ASP.NET
+Docs/INSTRUCTIONS.md, including Windows net48 interoperability with both ASP.NET
 Core 8 and 10, concurrency and lifecycle testing, and dependency verification
 in a clean consumer. Report remaining limitations explicitly.

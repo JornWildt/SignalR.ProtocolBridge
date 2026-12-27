@@ -2,20 +2,23 @@
 
 Connect a .NET Framework 4.8 application to an ASP.NET Core SignalR hub over
 WebSockets, Server-Sent Events (SSE) or Long Polling. The library uses the JSON hub protocol
-and framework assemblies only. Version 0.2.0 is an evaluation build. Validate it in the target application
-before deployment.
+and framework assemblies only.
 
 ## Install
 
-Build the package as described below. Add the absolute path of the resulting
-`artifacts` directory as a local NuGet source in Visual Studio, then install
-`SignalR.ProtocolBridge` version `0.2.0` into a net48 project. For a direct
-assembly reference, use `src/SignalR.ProtocolBridge/bin/Release/net48/SignalR.ProtocolBridge.dll`.
-The server and test projects are separate from the package.
+In a .NET Framework 4.8 project, select the NuGet source containing the
+package and run this command in Visual Studio's Package Manager Console.
+
+```powershell
+Install-Package SignalR.ProtocolBridge -Version 1.0.0
+```
+
+If you have the `.nupkg` file, add its containing folder as a local NuGet
+source first. For existing classic clients, see the [migration guide](https://github.com/JornWildt/SignalR.ProtocolBridge/blob/main/Docs/MIGRATION.md).
 
 ## Connect
 
-Use the full mapped hub URL. This example matches the included loopback server.
+Use the full mapped hub URL. Replace the sample URL and method names with those of your hub.
 
 ```csharp
 using SignalR.ProtocolBridge;
@@ -167,31 +170,3 @@ Avoid logging the query string because it contains the connection token.
 | Stateful reconnect, ack, sequence, replay | Out of scope |
 | Azure SignalR service redirects | Out of scope |
 | Classic server protocol, binary replacement, multiplexed hubs | Out of scope |
-
-## Build and verify on Windows
-
-Use the .NET 10 SDK, ASP.NET Core 8 and 10 runtimes, the .NET Framework 4.8
-targeting pack and Windows PowerShell. From the repository root run
-
-```powershell
-dotnet build SignalR.ProtocolBridge.sln -c Release -m:1 -p:UseSharedCompilation=false
-.\test.ps1 -Seconds 60 -Cycles 1000
-dotnet pack src/SignalR.ProtocolBridge -c Release --no-build -o artifacts
-.\audit.ps1
-```
-
-The test programs are executable assertion suites. The script starts and stops
-both servers on loopback in turn. Use `-Port` to select a free port. The audit
-uses the local NuGet cache for classic client 2.4.3 and its Newtonsoft.Json
-6.0.4 dependency. Those packages are used only by the isolated audit fixture.
-For manual testing start the server with
-`dotnet run --project tests/TestHub.Server -f net10.0 -- --urls http://127.0.0.1:5088`
-and run `samples/Net48.ConsoleClient/bin/Release/net48/Net48.ConsoleClient.exe`.
-The fixture endpoints and credentials are only for local testing.
-
-See MIGRATION.md, DEPENDENCIES.md and TEST-REPORT.md in the source tree.
-
-Protocol references include Microsoft's [hub specification](https://github.com/dotnet/aspnetcore/blob/main/src/SignalR/docs/specs/HubProtocol.md),
-[transport specification](https://github.com/dotnet/aspnetcore/blob/main/src/SignalR/docs/specs/TransportProtocols.md),
-[client implementation](https://github.com/dotnet/aspnetcore/blob/main/src/SignalR/clients/csharp/Client.Core/src/HubConnection.cs)
-and [ClientWebSocket API](https://learn.microsoft.com/en-us/dotnet/api/system.net.websockets.clientwebsocket).

@@ -2,7 +2,7 @@
 
 The Windows PowerShell audit examined the release NuGet package, extracted
 its library, inspected assembly references and compared before and after
-builds of two net48 console consumers. Run `audit.ps1` after packing.
+builds of two net48 console consumers. Run `.\tests\audit.ps1` from the repository root after packing.
 
 | Assembly referenced by SignalR.ProtocolBridge.dll | Version |
 | --- | --- |
@@ -36,5 +36,5 @@ The test servers use ASP.NET Core shared runtimes outside the distribution.
 
 ## Build identifiers
 
-- DLL SHA-256 `8E2E30AB6B66E9B119B4E8810DCFC1EC28C7DF8A5ABE3225E21EA207FB56326E`
-- Package SHA-256 `9A6B216B084E2C94E8DD70BC123F3AE2064374472094A9AEDBB981395F7E7235`
+- DLL SHA-256 `F6FCA6827A84A50B4CF0C1DC9A0DF9944495A44AAC65F97E028EF668951518FE`
+- Package SHA-256 `F3087EEE7C9EF7DF063C3A5070B8F2AE1DC04440ED0D88AFBBDE935736825B03`

@@ -1,6 +1,6 @@
 param([int]$Cycles = 100, [int]$Seconds = 60, [int]$Port = 5088)
 $ErrorActionPreference = 'Stop'
-Push-Location $PSScriptRoot
+Push-Location (Split-Path -Parent $PSScriptRoot)
 try {
     & tests\SignalR.ProtocolBridge.Tests\bin\Release\net48\SignalR.ProtocolBridge.Tests.exe
     if ($LASTEXITCODE) { throw 'Unit tests failed' }
