@@ -4,6 +4,8 @@ Connect a .NET Framework 4.8 application to an ASP.NET Core SignalR hub over
 WebSockets, Server-Sent Events (SSE) or Long Polling. The library uses the JSON hub protocol
 and framework assemblies only.
 
+Codex built this entire project from the [initial instructions in INSTRUCTIONS.md](https://github.com/JornWildt/SignalR.ProtocolBridge/blob/main/Docs/INSTRUCTIONS.md).
+
 ## Install
 
 In a .NET Framework 4.8 project, select the NuGet source containing the
