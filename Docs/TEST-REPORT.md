@@ -1,4 +1,4 @@
-# Release test report for 0.2.0
+# Release test report for 1.1.0
 
 Windows, SDK 10.0.404, net48 client executables compiled with C# 7.3.
 The installed .NET Framework release registry value was 534296 (4.8.1).
@@ -6,6 +6,14 @@ No separate machine with the original 4.8 runtime was tested. ASP.NET Core
 shared runtimes installed for the target versions included 8.0.34 and 10.0.16.
 
 ## Execution
+
+- Release build with `--no-restore`, unit tests, `tests/test.ps1 -Cycles 1000 -Seconds 60`,
+  Release pack and `tests/audit.ps1` passed. On both servers the WebSocket and
+  SSE recovery fixtures returned HTTP 503 three times at startup and again
+  after a forced drop. With two delays and repetition enabled, the client
+  recovered, rejoined from Reconnected and received a group-only message.
+  Stopping during startup backoff cancelled StartAsync. A negotiation 401
+  ended retries. Physical hibernation and VPN recovery were not exercised.
 
 - Single-worker Release build with shared compilation disabled passed with
   zero warnings and zero errors.
@@ -45,17 +53,17 @@ six-second cooldown. All sampled session retention counts were zero.
 
 | Server | Handles start → end | Threads start → end | Managed bytes at 0 / 250 / 500 / 750 / 1,000 |
 | --- | --- | --- | --- |
-| ASP.NET Core 8 | 512 → 624 | 26 → 42 | 2,413,048 / 3,240,040 / 3,812,456 / 2,783,472 / 4,130,960 |
-| ASP.NET Core 10 | 516 → 614 | 26 → 40 | 2,406,400 / 3,230,208 / 3,803,544 / 2,772,696 / 4,119,496 |
+| ASP.NET Core 8 | 493 → 591 | 25 → 39 | 2,504,448 / 3,066,632 / 3,647,432 / 2,618,392 / 3,958,752 |
+| ASP.NET Core 10 | 508 → 599 | 27 → 40 | 2,493,504 / 3,064,944 / 3,630,464 / 2,604,384 / 3,941,608 |
 
-The managed heap fell between cycles 500 and 750, then ended about 1.7 MB
+The managed heap fell between cycles 500 and 750, then ended about 1.45 MB
 above baseline in each process. Thread and handle counts also increased. The cause was not isolated.
 These samples cannot rule out leaks or orphaned tasks. Longer profiling under
 representative application load remains advisable.
 
 ## Remaining validation
 
-The 1,000-cycle and 60-second checks used WebSockets. The HTTP tests used shorter sessions. The actual IIS deployment, application and approved Newtonsoft.Json version were unavailable.
+The 1,000-cycle check used WebSockets. All three transports passed 60-second idle checks. The actual IIS deployment, application and approved Newtonsoft.Json version were unavailable.
 Windows integrated authentication, corporate proxies, production TLS endpoints,
 UI hosts and multi-hour endurance were outside this local run. Version 0
 negotiation used a unit fixture. The framework serializer can accept some

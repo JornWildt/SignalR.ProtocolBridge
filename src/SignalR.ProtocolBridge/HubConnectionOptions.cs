@@ -27,6 +27,8 @@ namespace SignalR.ProtocolBridge
         public TransportType Transport { get; set; } = TransportType.Auto;
         public TimeSpan PollTimeout { get; set; } = TimeSpan.FromSeconds(120);
         public bool AutomaticReconnect { get; set; } = true;
+        public bool RetryInitialConnection { get; set; }
+        public bool RepeatLastReconnectDelay { get; set; }
         public TimeSpan[] ReconnectDelays { get; set; } = new[]
             { TimeSpan.Zero, TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(30) };
         public TimeSpan ConnectTimeout { get; set; } = TimeSpan.FromSeconds(30);
@@ -48,7 +50,15 @@ namespace SignalR.ProtocolBridge
         public Func<string, string> PropertyName { get; set; } = name => name;
         public int RecursionLimit { get; set; } = 64;
 
-        internal bool CanRetry(int attempt) => AutomaticReconnect && attempt < ReconnectDelays.Length;
+        internal bool TryGetRetryDelay(bool established, long attempt, out TimeSpan delay)
+        {
+            delay = TimeSpan.Zero;
+            if (!(established ? AutomaticReconnect : RetryInitialConnection)) return false;
+            if (ReconnectDelays.Length == 0) return false;
+            if (attempt >= ReconnectDelays.Length && !RepeatLastReconnectDelay) return false;
+            delay = ReconnectDelays[Math.Min(attempt, ReconnectDelays.Length - 1)];
+            return true;
+        }
 
         internal HubConnectionOptions Snapshot()
         {
@@ -58,7 +68,12 @@ namespace SignalR.ProtocolBridge
             if (SkipNegotiation && Transport != TransportType.Auto && Transport != TransportType.WebSockets)
                 throw new ArgumentException("Only WebSockets can skip negotiation.");
             copy.Headers = new Dictionary<string, string>(Headers, StringComparer.OrdinalIgnoreCase);
+            if (ReconnectDelays == null) throw new ArgumentNullException(nameof(ReconnectDelays));
             copy.ReconnectDelays = (TimeSpan[])ReconnectDelays.Clone();
+            if (RepeatLastReconnectDelay && (copy.ReconnectDelays.Length == 0 ||
+                copy.ReconnectDelays[copy.ReconnectDelays.Length - 1].TotalMilliseconds < 1))
+                throw new ArgumentException("Repeating retries require a positive final delay of at least 1 ms.",
+                    nameof(ReconnectDelays));
             foreach (var t in new[] { ConnectTimeout, HandshakeTimeout, PollTimeout, KeepAliveInterval,
                 ServerTimeout, InvocationTimeout, CloseTimeout })
                 if (t.TotalMilliseconds < 1 || t.TotalMilliseconds > int.MaxValue)

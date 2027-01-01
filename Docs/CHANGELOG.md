@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.0
+
+Added optional startup retries and repeating reconnect delays for extended
+network outages. Existing retry defaults are unchanged. The README shows how
+to restore group subscriptions and refresh missed updates after recovery.
+
 ## 1.0.0
 
 Initial release.

@@ -9,6 +9,11 @@ using System.Threading.Tasks;
 
 namespace SignalR.ProtocolBridge
 {
+    internal sealed class NegotiationRejectedException : IOException
+    {
+        internal NegotiationRejectedException(string message) : base(message) { }
+    }
+
     internal sealed class Transport : IDisposable
     {
         private readonly HubConnectionOptions options;
@@ -48,7 +53,7 @@ namespace SignalR.ProtocolBridge
         {
             if (response.ContainsKey("url") || response.ContainsKey("accessToken"))
                 throw new NotSupportedException("Negotiation redirects are disabled.");
-            if (response.ContainsKey("error")) throw new IOException("Negotiation refused.");
+            if (response.ContainsKey("error")) throw new NegotiationRejectedException("Negotiation refused.");
             if (!response.TryGetValue("availableTransports", out var transports) || !(transports is object[] entries))
                 throw new InvalidDataException("Missing availableTransports.");
             candidates = Priority.Skip(start).Where(kind =>
@@ -103,7 +108,13 @@ namespace SignalR.ProtocolBridge
                     if ((int)response.StatusCode / 100 == 3)
                         throw new NotSupportedException("HTTP redirects are disabled.");
                     if (!response.IsSuccessStatusCode)
-                        throw new IOException("Negotiation HTTP status " + (int)response.StatusCode);
+                    {
+                        int status = (int)response.StatusCode;
+                        string message = "Negotiation HTTP status " + status;
+                        if (status >= 400 && status < 500 && status != 408 && status != 429)
+                            throw new NegotiationRejectedException(message);
+                        throw new IOException(message);
+                    }
                     var body = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
                     return NegotiatedToken(json.Parse(body), start);
                 }

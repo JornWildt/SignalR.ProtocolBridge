@@ -69,9 +69,15 @@ class Program
             reply["url"] = "https://example.org";
             Reject<NotSupportedException>(() => transport.NegotiatedToken(reply));
         }
-        Check(options.CanRetry(3) && !options.CanRetry(4));
+        Check(options.TryGetRetryDelay(true, 3, out var delay) && delay == TimeSpan.FromSeconds(30));
+        Check(!options.TryGetRetryDelay(true, 4, out _) && !options.TryGetRetryDelay(false, 0, out _));
+        options.RepeatLastReconnectDelay = true;
+        options.RetryInitialConnection = true;
+        Check(options.TryGetRetryDelay(true, long.MaxValue, out delay) && delay == TimeSpan.FromSeconds(30));
         options.AutomaticReconnect = false;
-        Check(!options.CanRetry(0));
+        Check(!options.TryGetRetryDelay(true, 0, out _) && options.TryGetRetryDelay(false, 10, out _));
+        Reject<ArgumentException>(() => new HubConnectionOptions
+            { RepeatLastReconnectDelay = true, ReconnectDelays = new[] { TimeSpan.Zero } }.Snapshot());
         var pending = new Pending();
         var calls = Enumerable.Range(0, 100).Select(i => pending.Add(i.ToString(), 100)).ToArray();
         Reject<InvalidOperationException>(() => pending.Add("overflow", 100));

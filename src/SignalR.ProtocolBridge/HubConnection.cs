@@ -101,26 +101,26 @@ namespace SignalR.ProtocolBridge
         {
             Exception failure = null;
             bool established = false;
-            int attempts = 0;
+            long attempts = 0;
             try
             {
                 while (!stop.IsCancellationRequested)
                 {
-                    if (established)
+                    if (established || failure != null)
                     {
-                        if (!options.CanRetry(attempts)) break;
+                        if (!options.TryGetRetryDelay(established, attempts, out var delay)) break;
                         lock (gate)
                         {
                             if (stopping) break;
-                            if (state != ConnectionState.Reconnecting)
+                            if (established && state != ConnectionState.Reconnecting)
                             {
                                 Transition(ConnectionState.Reconnecting);
                                 var cause = failure;
                                 Notify(() => Reconnecting?.Invoke(cause));
                             }
                         }
-                        Log("Reconnect attempt " + (attempts + 1));
-                        await Task.Delay(options.ReconnectDelays[attempts++], stop).ConfigureAwait(false);
+                        Log((established ? "Reconnect attempt " : "Startup retry ") + (++attempts));
+                        await Task.Delay(delay, stop).ConfigureAwait(false);
                     }
 
                     var session = new Session(options, Json, callbacks);
@@ -147,7 +147,12 @@ namespace SignalR.ProtocolBridge
                     {
                         if (stop.IsCancellationRequested) break;
                         failure = ex;
-                        retry = established && !(ex is NotSupportedException);
+                        // Preserve the original finite reconnect policy. Avoid repeatedly
+                        // submitting rejected credentials when retries can run forever.
+                        retry = !(ex is NotSupportedException);
+                        if (!established || options.RepeatLastReconnectDelay)
+                            retry = retry && !(ex is ArgumentException) && !(ex is System.IO.InvalidDataException)
+                                && !(ex is NegotiationRejectedException);
                         Log("Connection, handshake or protocol failure.", BridgeLogLevel.Warning);
                     }
                     finally

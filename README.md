@@ -12,7 +12,7 @@ In a .NET Framework 4.8 project, select the NuGet source containing the
 package and run this command in Visual Studio's Package Manager Console.
 
 ```powershell
-Install-Package SignalR.ProtocolBridge -Version 1.0.0
+Install-Package SignalR.ProtocolBridge -Version 1.1.0
 ```
 
 If you have the `.nupkg` file, add its containing folder as a local NuGet
@@ -114,6 +114,62 @@ Reconnected events or compare the server's Context.ConnectionId across
 calls. A new negotiation also generates a POST to the /negotiate route.
 Avoid logging the query string because it contains the connection token.
 
+## Recovering after sleep or network loss
+
+The bridge detects broken connections through transport errors and timeouts.
+After resume, the connection may briefly appear connected while detection is
+pending. By default, an established connection gets four retry attempts. If
+Wi-Fi or a VPN can take longer to recover, enable repeating retries.
+
+```csharp
+var options = new HubConnectionOptions
+{
+    AutomaticReconnect = true,
+    RetryInitialConnection = true,
+    RepeatLastReconnectDelay = true
+};
+var connection = new HubConnection(serviceUrl, options);
+var hub = connection.CreateHubProxy("WorkspaceHub");
+connection.Reconnected += id => { _ = RestoreAsync(); };
+
+async Task RestoreAsync()
+{
+    try { await JoinAndRefreshAsync(); }
+    catch (Exception ex) { Console.Error.WriteLine(ex.GetType().Name); }
+}
+
+async Task JoinAndRefreshAsync()
+{
+    await hub.Invoke("Join", "workspace");
+    await RefreshWorkspaceAsync();
+}
+
+await connection.StartAsync();
+await JoinAndRefreshAsync();
+```
+
+Replace `Join` with your server's subscription method and use the groups
+currently selected by the user. Implement `RefreshWorkspaceAsync` to reload
+changes missed during the outage. Register notification handlers once before
+starting. Group membership belongs to the old connection. The bridge cannot
+infer group membership from past calls. `Reconnected` signals transport
+recovery, so wait for group joins before reporting that subscriptions are
+ready. Handle failed joins separately and marshal UI updates to the UI thread.
+
+Both retry paths use `ReconnectDelays`, restarting the schedule after each
+successful handshake. The example waits 0, 2, 10 and 30 seconds, then keeps
+waiting 30 seconds between attempts. Repeating requires a final delay of at
+least 1 ms. Each attempt also takes time to connect and negotiate.
+
+During startup retries, state stays `Connecting` and `StartAsync()` remains
+pending. Only recovery after a successful start raises `Reconnecting` and
+`Reconnected`. Startup retries are independent of `AutomaticReconnect`.
+Use `StopAsync()` to cancel either retry loop. Unsupported transports, an
+explicit server close forbidding reconnect, and intentional shutdown end
+recovery. Startup and repeating retries also stop on negotiation rejection,
+including HTTP 401 and 403. Observe `Error` for failures and `Closed` for
+terminal shutdown.
+
 ## Operation
 
 | Setting | Default |
@@ -126,12 +182,13 @@ Avoid logging the query string because it contains the connection token.
 | QueueCapacity | 1,024 entries per queue or pending call set |
 | RecursionLimit | 64 |
 | AutomaticReconnect / ReconnectDelays | enabled, 0 / 2 / 10 / 30 seconds |
+| RetryInitialConnection / RepeatLastReconnectDelay | disabled / disabled |
 
 - Standard negotiation uses version 1 and accepts version 0 responses.
   `SkipNegotiation = true` forces direct WebSockets and leaves `ConnectionId` null.
   Both modes take an HTTP(S) URL. Relative URLs require an absolute `BaseAddress`.
-- `Start()` and `StartAsync()` complete after the handshake. Initial failure
-  is returned to the caller. Automatic retries apply after a successful start.
+- `Start()` and `StartAsync()` complete after the handshake. By default,
+  initial failure is returned to the caller.
   `Stop()` and `Dispose()` initiate shutdown. Await `StopAsync()` for completion
   before restarting. A disposed connection cannot restart.
 - Calls and callbacks share one endpoint. Register handlers before starting.

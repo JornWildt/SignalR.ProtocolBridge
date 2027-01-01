@@ -157,6 +157,8 @@ class Program
         }
         Console.WriteLine("Authentication passed.");
         await Fixtures(root);
+        await Recovery(root, TransportType.WebSockets);
+        await Recovery(root, TransportType.ServerSentEvents);
         using (var c = new HubConnection("hub", options))
         {
             var sessions = new WeakReference[cycles + 1];
@@ -272,6 +274,63 @@ class Program
         return true;
     }
 
+    static async Task Recovery(Uri root, TransportType transport)
+    {
+        var options = new HubConnectionOptions
+        {
+            BaseAddress = root,
+            RetryInitialConnection = true,
+            Transport = transport,
+            RepeatLastReconnectDelay = true,
+            ReconnectDelays = new[] { TimeSpan.Zero, TimeSpan.FromMilliseconds(100) }
+        };
+        using (var c = new HubConnection("hub?recover=1", options))
+        {
+            var proxy = c.CreateHubProxy("Workspace");
+            var rejoined = Signal<string>();
+            var received = Signal<string>();
+            int outages = 0;
+            c.Reconnecting += ex => Interlocked.Increment(ref outages);
+            c.Reconnected += id => { _ = Rejoin(id); };
+            async Task Rejoin(string id)
+            {
+                try
+                {
+                    await proxy.Invoke("Join", "workspace");
+                    rejoined.TrySetResult(id);
+                }
+                catch (Exception ex) { rejoined.TrySetException(ex); }
+            }
+            using (proxy.On<string>("Message", value => { received.TrySetResult(value); }))
+            {
+                await Within(StartAndCheck(c));
+                var first = c.ConnectionId;
+                await proxy.Invoke("Join", "workspace");
+                await proxy.SendAsync("Drop");
+                Check(await Within(rejoined.Task) != first && outages == 1, "recovery lifecycle");
+                await proxy.Invoke("Publish", "workspace", "updated");
+                Check(await Within(received.Task) == "updated", "restored group");
+                await c.StopAsync();
+            }
+        }
+        using (var denied = new HubConnection("secure", options))
+            await Expect<System.IO.IOException>(Within(StartAndCheck(denied)));
+
+        options.ReconnectDelays = new[] { TimeSpan.FromSeconds(30) };
+        options.AccessTokenProvider = ct => throw new System.IO.IOException("Offline");
+        using (var c = new HubConnection("hub", options))
+        {
+            var failed = Signal<bool>();
+            c.Error += ex => failed.TrySetResult(true);
+            var start = c.Start();
+            await Within(failed.Task);
+            Check(c.State == ConnectionState.Connecting && !start.IsCompleted, "startup retry");
+            await c.StopAsync();
+            await Expect<OperationCanceledException>(start);
+        }
+        Console.WriteLine(transport + " repeated startup and reconnect retries, group rejoin and stop passed.");
+    }
+
     static async Task Fixtures(Uri root)
     {
         var blocked = Signal<string>();
@@ -296,6 +355,7 @@ class Program
                 SkipNegotiation = true,
                 BaseAddress = root,
                 AutomaticReconnect = mode != "idle",
+                RepeatLastReconnectDelay = true,
                 HandshakeTimeout = TimeSpan.FromMilliseconds(500),
                 ServerTimeout = TimeSpan.FromMilliseconds(500),
                 ReconnectDelays = new[] { TimeSpan.FromSeconds(20) }

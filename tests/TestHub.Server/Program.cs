@@ -15,10 +15,18 @@ builder.Services.AddSignalR(options =>
     options.ClientTimeoutInterval = TimeSpan.FromSeconds(30);
 });
 var app = builder.Build();
+int recoveryAttempts = 0;
 int sseStreams = 0, polls = 0;
 string bufferedId = null;
 app.Use(async (context, next) =>
 {
+    // Simulate an unavailable server at startup and again after the first drop.
+    if (context.Request.Path == "/hub/negotiate" && context.Request.Query.ContainsKey("recover") &&
+        Interlocked.Increment(ref recoveryAttempts) % 4 != 0)
+    {
+        context.Response.StatusCode = 503;
+        return;
+    }
     if (context.Request.Path.StartsWithSegments("/workspace"))
     {
         var identity = new ClaimsIdentity("fixture");
